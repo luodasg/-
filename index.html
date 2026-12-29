@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>怪物列车 试玩版</title>
+<meta name="claude:search" content="《怪物列车》网页试玩版，一款像素风的剧情解谜恐怖游戏。玩家扮演夜车上的新乘务员，在车厢里走动、检票、奉茶、和乘客说话、解谜，夜里提灯巡车。手机竖屏、横屏和电脑都能玩。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#07060c;color:#efe2c5;font:16px/1.6 "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{position:fixed;inset:0}
+canvas{position:absolute;inset:0;display:block;outline:none;touch-action:none}
+#boot{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:#07060c}
+#boot::before{content:"";position:absolute;inset:0;background:url(cover.png) center/cover no-repeat;image-rendering:pixelated;opacity:.75}
+#boot>*{position:relative}
+h1{margin:0;font-size:44px;line-height:1.1;letter-spacing:.06em;color:#f0cc66;text-shadow:0 3px 0 #8a4a22,0 0 14px #120e1c,0 0 4px #120e1c}
+#bar{width:min(300px,76vw);height:14px;border:2px solid #c8983a;background:#120e1c;padding:2px}
+#bar i{display:block;height:100%;width:0;background:#c8983a}
+#msg{margin:0;min-height:1.6em;padding:2px 12px;background:rgba(7,6,12,.72);max-width:34em}
+button{font:600 19px/1 inherit;font-family:inherit;color:#fff2d0;background:#5a3a18;border:2px solid #c8983a;padding:15px 38px;min-height:48px;cursor:pointer}
+button:focus-visible{outline:3px solid #efe2c5;outline-offset:3px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">你的浏览器不支持 canvas。</canvas>
+<div id="boot">
+	<h1>怪物列车</h1>
+	<div id="bar" role="progressbar" aria-label="下载进度"><i></i></div>
+	<p id="msg">正在下载，约 15 MB</p>
+	<button id="go" hidden>上车</button>
+</div>
+<script src="index.js"></script>
+<script>
+{
+// 引擎和游戏数据压缩后放在两个 .bin 里，这里下载、解压，再交给 Godot
+const FILES = { "index.wasm": ["engine.bin", "application/wasm"], "index.pck": ["game.bin", "application/octet-stream"] };
+const SIZE = {"engine.bin": 9400129, "game.bin": 6389186};
+const RAW = {"index.wasm": 43699190, "index.pck": 7738800};
+const $ = id => document.getElementById(id), realFetch = window.fetch.bind(window), got = {};
+const say = t => { $("msg").textContent = t; };
+const fail = e => { console.error(e); $("bar").hidden = true; $("go").hidden = true; $("boot").hidden = false; say("没能启动：" + (e && e.message ? e.message : e) + "。请把这句话转告作者。"); };
+function progress() {
+	const all = Object.values(SIZE).reduce((a, b) => a + b, 0), now = Object.values(got).reduce((a, b) => a + b, 0), k = Math.min(1, now / all);
+	document.querySelector("#bar i").style.width = (k * 100).toFixed(1) + "%";
+	say(k < 1 ? "正在下载，" + (now / 1048576).toFixed(1) + " / " + (all / 1048576).toFixed(1) + " MB" : "正在准备车厢");
+}
+async function unpack(name, type) {
+	const r = await realFetch(name, { credentials: "same-origin" });
+	if (!r.ok) throw new Error(name + " 下载失败（" + r.status + "）");
+	const parts = [], rd = r.body.getReader(); got[name] = 0;
+	for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got[name] += value.byteLength; progress(); }
+	const head = parts[0], gz = head && head[0] === 0x1f && head[1] === 0x8b;
+	let body = new Blob(parts).stream();
+	if (gz) {
+		if (typeof DecompressionStream === "undefined") throw new Error("浏览器太旧，需要 iOS 16.4 或更新的版本");
+		body = body.pipeThrough(new DecompressionStream("gzip"));
+	}
+	return new Response(body, { status: 200, headers: { "Content-Type": type } });
+}
+window.fetch = (u, o) => {
+	const f = FILES[String(u && u.url || u).split("?")[0].split("/").pop()];
+	return f ? unpack(f[0], f[1]) : realFetch(u, o);
+};
+const cv = $("canvas");
+cv.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("gesturestart", e => e.preventDefault());
+(async () => {
+	if (!window.WebAssembly) throw new Error("浏览器不支持 WebAssembly");
+	if (!document.createElement("canvas").getContext("webgl2")) throw new Error("浏览器不支持 WebGL 2");
+	const engine = new Engine({ args: [], canvas: cv, canvasResizePolicy: 2, executable: "index", experimentalVK: false, fileSizes: RAW, focusCanvas: true, gdextensionLibs: [], onPrintError: (...a) => console.error(...a) });
+	await Promise.all([engine.init("index"), engine.preloadFile("index.pck", "index.pck")]);
+	document.querySelector("#bar i").style.width = "100%";
+	say("戴耳机更好。手机横着、竖着都能玩。"); $("go").hidden = false; $("go").focus();
+	$("go").onclick = () => {
+		// 在点击里启动，声音才放得出来
+		$("go").hidden = true; say("列车进站");
+		engine.start({ args: ["--main-pack", "index.pck"] }).then(() => { $("boot").hidden = true; cv.focus(); }).catch(fail);
+	};
+})().catch(fail);
+}
+</script>
+</body>
+</html>
