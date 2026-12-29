@@ -36,8 +36,8 @@ button:focus-visible{outline:3px solid #efe2c5;outline-offset:3px}
 {
 // 引擎和游戏数据压缩后放在两个 .bin 里，这里下载、解压，再交给 Godot
 const FILES = { "index.wasm": ["engine.bin", "application/wasm"], "index.pck": ["game.bin", "application/octet-stream"] };
-const SIZE = {"engine.bin": 9400129, "game.bin": 6389186};
-const RAW = {"index.wasm": 43699190, "index.pck": 7738800};
+const SIZE = {"engine.bin": 9400129, "game.bin": 6388648};
+const RAW = {"index.wasm": 43699190, "index.pck": 7737584};
 const $ = id => document.getElementById(id), realFetch = window.fetch.bind(window), got = {};
 const say = t => { $("msg").textContent = t; };
 const fail = e => { console.error(e); $("bar").hidden = true; $("go").hidden = true; $("boot").hidden = false; say("没能启动：" + (e && e.message ? e.message : e) + "。请把这句话转告作者。"); };
